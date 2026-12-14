@@ -74,14 +74,14 @@ jobs:
           path: dist/*
 
   publish-release:
-    name: Publish GitHub Release & Notify Factura-Web
-    needs: [build-android, build-ios-unsigned]
+    name: Publish GitHub Release (Android) & Notify Factura-Web
+    needs: [build-android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
+          name: android-release
           path: artifacts
-          merge-multiple: true
       - name: Générer bloc checksums
         run: |
           echo "## Checksums SHA-256" > release-notes.md
@@ -105,3 +105,18 @@ jobs:
               https://api.github.com/repos/yussuf9900/Factura-Web/dispatches \
               -d "{\"event_type\":\"factura-release-published\",\"client_payload\":{\"tag\":\"${GITHUB_REF_NAME}\"}}"
           fi
+
+  attach-ios-release:
+    name: Attach iOS IPA to GitHub Release
+    needs: [publish-release, build-ios-unsigned]
+    if: ${{ !cancelled() && needs.build-ios-unsigned.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-release
+          path: ios-artifacts
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: ios-artifacts/*
+          prerelease: ${{ contains(github.ref_name, '-') }}
