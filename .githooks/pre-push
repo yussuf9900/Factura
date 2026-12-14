@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "🧪 Exécution des tests Flutter avant le push..."
+flutter test

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Vérifier qu'aucun fichier sensible ou trop volumineux n'est stagé
+while IFS= read -r file; do
+  [[ -z "$file" ]] && continue
+  if [[ "$file" =~ ^\.env(\..+)?$ ]] || [[ "$file" =~ \.(pem|key|p12|jks|keystore)$ ]]; then
+    echo "❌ Fichier sensible détecté dans le commit : $file"
+    exit 1
+  fi
+  if [[ -f "$file" ]]; then
+    size_bytes=$(wc -c < "$file")
+    if (( size_bytes > 5242880 )); then
+      echo "❌ Fichier trop volumineux (> 5 Mo) : $file"
+      exit 1
+    fi
+  fi
+done < <(git diff --cached --name-only --diff-filter=ACM)
+
+# Récupérer les fichiers Dart stagés
+staged_dart_files=()
+while IFS= read -r file; do
+  [[ -n "$file" ]] && staged_dart_files+=("$file")
+done < <(git diff --cached --name-only --diff-filter=ACM | grep -E '\.dart$' || true)
+
+if (( ${#staged_dart_files[@]} > 0 )); then
+  echo "🔍 Vérification du formatage Dart..."
+  if ! dart format --output=none --set-exit-if-changed "${staged_dart_files[@]}"; then
+    echo "❌ Certains fichiers Dart ne sont pas formatés."
+    echo "   Exécutez : dart format ${staged_dart_files[*]}"
+    exit 1
+  fi
+
+  echo "🔍 Exécution de flutter analyze..."
+  flutter analyze
+fi

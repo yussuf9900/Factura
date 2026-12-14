@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+commit_msg_file="$1"
+first_line="$(head -n 1 "$commit_msg_file")"
+
+# Autoriser les messages automatiques de merge/revert Git
+if [[ "$first_line" =~ ^(Merge|Revert|fixup!|squash!) ]]; then
+  exit 0
+fi
+
+# Format Conventional Commits : type(scope?): description
+pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._-]+\))?(!)?: .{3,}$'
+
+if ! [[ "$first_line" =~ $pattern ]]; then
+  echo "❌ Message de commit invalide : \"$first_line\""
+  echo ""
+  echo "Format attendu (Conventional Commits) :"
+  echo "  <type>[scope optionnel]: <description>"
+  echo ""
+  echo "Types autorisés : feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert"
+  echo "Exemples :"
+  echo "  feat(invoices): ajouter l'export PDF"
+  echo "  fix(profile): corriger la validation du SIRET"
+  echo "  chore: initialiser la stratégie Git Flow"
+  exit 1
+fi
