@@ -95,10 +95,13 @@ jobs:
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
       - name: Déclencher rebuild Factura-Web
-        if: ${{ secrets.FACTURA_WEB_DISPATCH_TOKEN != '' }}
+        env:
+          DISPATCH_TOKEN: ${{ secrets.FACTURA_WEB_DISPATCH_TOKEN }}
         run: |
-          curl -X POST \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer ${{ secrets.FACTURA_WEB_DISPATCH_TOKEN }}" \
-            https://api.github.com/repos/yussuf9900/Factura-Web/dispatches \
-            -d '{"event_type":"factura-release-published","client_payload":{"tag":"${{ github.ref_name }}"}}'
+          if [ -n "$DISPATCH_TOKEN" ]; then
+            curl -X POST \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer $DISPATCH_TOKEN" \
+              https://api.github.com/repos/yussuf9900/Factura-Web/dispatches \
+              -d "{\"event_type\":\"factura-release-published\",\"client_payload\":{\"tag\":\"${GITHUB_REF_NAME}\"}}"
+          fi
