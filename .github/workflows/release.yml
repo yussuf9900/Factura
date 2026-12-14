@@ -1,0 +1,104 @@
+# Workflow prêt à copier dans yussuf9900/Factura/.github/workflows/release.yml
+# Ne modifie pas le dépôt Flutter automatiquement sans autorisation.
+name: Release Factura (Android APK + iOS IPA non signé)
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Analyze & Test Flutter
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  build-android:
+    name: Build Android APK
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - name: Préparer artefact et SHA-256
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/factura-${GITHUB_REF_NAME}-android.apk"
+          (cd dist && sha256sum "factura-${GITHUB_REF_NAME}-android.apk" > "factura-${GITHUB_REF_NAME}-android.apk.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: dist/*
+
+  build-ios-unsigned:
+    name: Build iOS IPA (non signé, sans compte Apple Developer)
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign
+      - name: Empaqueter en IPA non signé et SHA-256
+        run: |
+          mkdir -p Payload dist
+          cp -r build/ios/iphoneos/Runner.app Payload/
+          zip -r "dist/factura-${GITHUB_REF_NAME}-ios-unsigned.ipa" Payload
+          (cd dist && sha256sum "factura-${GITHUB_REF_NAME}-ios-unsigned.ipa" > "factura-${GITHUB_REF_NAME}-ios-unsigned.ipa.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-release
+          path: dist/*
+
+  publish-release:
+    name: Publish GitHub Release & Notify Factura-Web
+    needs: [build-android, build-ios-unsigned]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Générer bloc checksums
+        run: |
+          echo "## Checksums SHA-256" > release-notes.md
+          echo '```text' >> release-notes.md
+          cat artifacts/*.sha256 >> release-notes.md
+          echo '```' >> release-notes.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          body_path: release-notes.md
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+      - name: Déclencher rebuild Factura-Web
+        if: ${{ secrets.FACTURA_WEB_DISPATCH_TOKEN != '' }}
+        run: |
+          curl -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${{ secrets.FACTURA_WEB_DISPATCH_TOKEN }}" \
+            https://api.github.com/repos/yussuf9900/Factura-Web/dispatches \
+            -d '{"event_type":"factura-release-published","client_payload":{"tag":"${{ github.ref_name }}"}}'
